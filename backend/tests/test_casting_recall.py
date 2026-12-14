@@ -252,7 +252,8 @@ def test_vectors_from_another_model_are_refused_not_searched():
     matching._refuse_a_mismatched_model(_Connection([]))  # nothing stored yet
 
     with pytest.raises(RuntimeError, match="not comparable"):
-        matching._refuse_a_mismatched_model(_Connection([("BAAI/bge-small-en-v1.5",)]))
+        matching._refuse_a_mismatched_model(
+            _Connection([("sentence-transformers/all-MiniLM-L6-v2",)]))
 
 
 def test_the_report_states_a_loss_as_a_loss():

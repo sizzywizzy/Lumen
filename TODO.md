@@ -23,18 +23,15 @@ waiting on a decision.
   (`groq:openai/gpt-oss-20b`, 31 films, none recalled). It only needs
   re-running if the model changes.
 
-- [ ] **Ship the better embedding model.** The evaluation is finished and run
-  (`backend/eval/casting`, 52 briefs, 1,159 actors): the shipped embedding
-  model scores recall@10 of 19% against 35% for a dependency-free TF-IDF
-  ranking, and the interval on that gap does not cross zero.
-  `bge-small-en-v1.5` closes almost all of it (33%) and is a 384-dimension
-  drop-in, so the change is `EMBEDDING_MODEL` plus a re-run of
-  `scripts/generate_actor_embeddings.py` — no migration.
-
-  Not done because it needs a database to re-embed against, and the Supabase
-  project is paused. Resume it from the Supabase dashboard first.
-  `match_actors` refuses a model mismatch rather than returning nonsense, so
-  the swap is safe whenever the database is back.
+- [ ] **Set up the actor knowledge base, if you want it hosted.** The
+  Supabase database has no `actors` table and no pgvector extension — checked
+  on 15 December 2026 — so the knowledge base has only ever existed locally
+  and in the evaluation. To host it: enable pgvector, run
+  `backend/migrations/001_actor_knowledge_base.sql`, ingest actors through
+  `/api/casting/actors/ingest`, then `scripts/generate_actor_embeddings.py`.
+  The hosted API also has no `sentence-transformers` (it is commented out of
+  `requirements.txt` for its size), so search would need that installed too.
+  Nothing else in Lumen depends on it.
 
 - [ ] **Recapture with a live model.** The README screenshots and
   `assets/screenshots/pipeline.gif` still come from the offline demo, so the
@@ -70,6 +67,10 @@ waiting on a decision.
 
 December 2026:
 
+- The actor search defaults to `BAAI/bge-small-en-v1.5`. The evaluation in
+  `backend/eval/casting` measured the old default at 19% recall@10 against
+  33% for this one and 35% for TF-IDF. No database held vectors from the old
+  model, so nothing needed re-embedding.
 - A live reply that skips cohorts is asked for them once more. Found by the
   audience evaluation: the model answered a batch of five cohorts with one
   verdict, and the other four took sample output without saying so. The

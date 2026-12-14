@@ -48,8 +48,10 @@ and a shuffle — because a recall number with nothing to read it against says
 nothing.
 
 One thing that will bite you, and which the evaluation cannot catch for you:
-`actor_embeddings.model_name` records the model each vector came from, and
-`match_actors` does not check it. Change `EMBEDDING_MODEL` to another
-384-dimension model and the stored vectors keep their dimension, pass every
-check here, and mismatch every query in silence. Re-run the embeddings after any
-change to that setting.
+`actor_embeddings.model_name` records the model each vector came from. Change
+`EMBEDDING_MODEL` to another 384-dimension model and the stored vectors keep
+their dimension but no longer mean the same thing, so `match_actors` refuses to
+search until they are rewritten. Re-run the embeddings after any change to that
+setting. The default is `BAAI/bge-small-en-v1.5`, chosen by the evaluation in
+`backend/eval/casting`; a database embedded before that default changed needs
+one re-run of `scripts/generate_actor_embeddings.py`.
