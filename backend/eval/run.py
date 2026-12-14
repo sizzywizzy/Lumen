@@ -169,25 +169,36 @@ def _bind(name: str, args: argparse.Namespace):
 _exhausted = False
 
 
-def _watch_for_a_spent_budget() -> None:
+def _watch_for_a_spent_budget(attempts: int = 2):
     """Stop the run when the day's tokens are gone rather than scoring mocks.
 
     A film scored after the budget runs out is scored entirely by the
     simulator's offline fallbacks, and a sweep that keeps going fills the store
     with rows that look like predictions and are not.
+
+    `attempts` is how many times a call is tried before it gives up. The product
+    tries twice, which is right for a page someone is waiting on. Here a
+    per-minute limit that is still closed on the second try costs the whole
+    film — one batch on sample output and the film is not counted — so a sweep
+    waits the minute out again instead.
     """
     global _exhausted
     original = llm.generate_json_traced
 
     def watched(prompt, **kwargs):
         global _exhausted
+        kwargs.setdefault("attempts_per_model", attempts)
         data, meta = original(prompt, **kwargs)
         if meta.get("error") and llm.is_daily_limit(str(meta["error"])):
             _exhausted = True
         return data, meta
 
     llm.generate_json_traced = watched
-    audience_sim.llm.generate_json_traced = watched
+
+    def restore() -> None:
+        llm.generate_json_traced = original
+
+    return restore
 
 
 def cmd_predict(args: argparse.Namespace) -> int:
@@ -195,47 +206,52 @@ def cmd_predict(args: argparse.Namespace) -> int:
     _exhausted = False
     films = dataset.load()["films"]
     pinned = pin(args)
-    _watch_for_a_spent_budget()
-    # A free tier is the binding constraint, not the model. One call at a time
-    # and a long wait is the difference between scoring the simulator and
-    # scoring its offline fallbacks.
-    config.LLM_MAX_CONCURRENCY = max(1, args.concurrency)
-    config.LLM_MAX_RETRY_WAIT_S = args.patience
-    print(f"  {config.LLM_MAX_CONCURRENCY} call(s) at a time, waiting up to "
-          f"{config.LLM_MAX_RETRY_WAIT_S:.0f}s on a rate limit")
-    print(f"scoring with {pinned or 'the configured provider chain — pass --provider to pin one'}")
-    store = _load(PREDICTIONS, {})
-    for name in args.predictor:
-        predict = _bind(name, args)
-        rows = store.setdefault(name, {})
-        print(f"\n{name}:")
-        # Films still owed a live score. Counted up front so --limit can cut a
-        # run to what a daily quota affords: the next run picks up the rest.
-        todo = [f for f in films
-                if args.force or not ((rows.get(str(f["tmdb_id"])) or {}).get("live"))]
-        if args.limit:
-            todo = todo[:args.limit]
-        skipped = len(films) - len(todo)
-        if skipped:
-            print(f"  ({skipped} already scored live, skipping)")
-        for index, film in enumerate(todo, 1):
-            key = str(film["tmdb_id"])
-            if _exhausted:
-                print("  stopping: the provider's daily token budget is spent.")
-                break
-            try:
-                rows[key] = predict(film)
-            except Exception as exc:  # noqa: BLE001 — one bad film must not lose the rest
-                rows[key] = {"audience_score": None, "live": False,
-                             "error": f"{type(exc).__name__}: {exc}"[:200]}
-            _save(PREDICTIONS, store)
-            row = rows[key]
-            got = row.get("audience_score")
-            shown = got if got is not None else "--"
-            note = "" if row.get("live") else "(FELL BACK)"
-            print(f"  [{index}/{len(todo)}] {film['title'][:38]:<38} "
-                  f"pred {shown:>6} actual {film['actual_audience_score']:>5} {note}")
-            time.sleep(args.delay)
+    # The watch replaces the client's entry point; put it back afterwards so the
+    # sweep's patience does not leak into whatever runs next in this process.
+    restore = _watch_for_a_spent_budget(max(1, args.attempts))
+    try:
+        # A free tier is the binding constraint, not the model. One call at a time
+        # and a long wait is the difference between scoring the simulator and
+        # scoring its offline fallbacks.
+        config.LLM_MAX_CONCURRENCY = max(1, args.concurrency)
+        config.LLM_MAX_RETRY_WAIT_S = args.patience
+        print(f"  {config.LLM_MAX_CONCURRENCY} call(s) at a time, waiting up to "
+              f"{config.LLM_MAX_RETRY_WAIT_S:.0f}s on a rate limit, {max(1, args.attempts)} tries a call")
+        print(f"scoring with {pinned or 'the configured provider chain — pass --provider to pin one'}")
+        store = _load(PREDICTIONS, {})
+        for name in args.predictor:
+            predict = _bind(name, args)
+            rows = store.setdefault(name, {})
+            print(f"\n{name}:")
+            # Films still owed a live score. Counted up front so --limit can cut a
+            # run to what a daily quota affords: the next run picks up the rest.
+            todo = [f for f in films
+                    if args.force or not ((rows.get(str(f["tmdb_id"])) or {}).get("live"))]
+            if args.limit:
+                todo = todo[:args.limit]
+            skipped = len(films) - len(todo)
+            if skipped:
+                print(f"  ({skipped} already scored live, skipping)")
+            for index, film in enumerate(todo, 1):
+                key = str(film["tmdb_id"])
+                if _exhausted:
+                    print("  stopping: the provider's daily token budget is spent.")
+                    break
+                try:
+                    rows[key] = predict(film)
+                except Exception as exc:  # noqa: BLE001 — one bad film must not lose the rest
+                    rows[key] = {"audience_score": None, "live": False,
+                                 "error": f"{type(exc).__name__}: {exc}"[:200]}
+                _save(PREDICTIONS, store)
+                row = rows[key]
+                got = row.get("audience_score")
+                shown = got if got is not None else "--"
+                note = "" if row.get("live") else "(FELL BACK)"
+                print(f"  [{index}/{len(todo)}] {film['title'][:38]:<38} "
+                      f"pred {shown:>6} actual {film['actual_audience_score']:>5} {note}")
+                time.sleep(args.delay)
+    finally:
+        restore()
     return 0
 
 
@@ -279,7 +295,8 @@ def cmd_report(args: argparse.Namespace) -> int:
 
     dropped_leaked = []
     if leakage and not args.keep_leaked:
-        leaked_ids = {k for k, v in leakage.items() if v.get("leaked")}
+        # `audited_by` sits beside the per-film rows and is a string, not a row.
+        leaked_ids = {k for k, v in leakage.items() if isinstance(v, dict) and v.get("leaked")}
         dropped_leaked = [f["title"] for f in films if str(f["tmdb_id"]) in leaked_ids]
         films = [f for f in films if str(f["tmdb_id"]) not in leaked_ids]
 
@@ -532,6 +549,10 @@ def main(argv: list[str] | None = None) -> int:
                       help="seconds to wait out a rate limit before giving up on a model "
                            "(default 90; the product waits 20, which is right for a web request "
                            "and wrong for an overnight run)")
+    pred.add_argument("--attempts", type=int, default=5,
+                      help="tries per call before it falls back (default 5; the product tries "
+                           "twice). A per-minute limit still closed on the second try would "
+                           "otherwise cost the film")
     pred.add_argument("--delay", type=float, default=1.0)
     pred.add_argument("--force", action="store_true")
     pred.add_argument("--limit", type=int, default=0,

@@ -15,7 +15,6 @@ frontend/dist/
 # Editors / OS
 .vscode/
 .idea/
-.claude/
 .DS_Store
 
 # Pytest

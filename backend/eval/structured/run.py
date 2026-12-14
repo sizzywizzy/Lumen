@@ -439,8 +439,15 @@ def _markdown(payload: dict[str, Any]) -> str:
         out += ["No model has been run yet.", ""]
         return "\n".join(out)
 
+    # A model with no paired prompt has no result, so it gets a line, not a
+    # section: a table of dashes under a model's name reads as a finding.
+    unpaired = {key: model for key, model in payload["models"].items() if not model["paired_prompts"]}
+
     for key, model in payload["models"].items():
+        if key in unpaired:
+            continue
         plain, schema = model["arms"]["plain"], model["arms"]["schema"]
+        timed = plain["median_seconds"] is not None
         out += [
             f"## {key}",
             "",
@@ -460,17 +467,15 @@ def _markdown(payload: dict[str, Any]) -> str:
             f"{_percent(schema['fallback_rate'])} | {_percent(model['change']['fallback'])} |",
             f"| Off-shape fields per answer | {_figure(plain['violations_per_answer'])} | "
             f"{_figure(schema['violations_per_answer'])} | |",
-            f"| Median seconds a call | {_figure(plain['median_seconds'])} | "
-            f"{_figure(schema['median_seconds'])} | |",
+            *([f"| Median seconds a call | {_figure(plain['median_seconds'])} | "
+               f"{_figure(schema['median_seconds'])} | |"] if timed else []),
             "",
-            *([] if plain["median_seconds"] is not None else [
-                "Latency is blank because this run folded the harness's own rate-limit waiting "
-                "into each call's time, which made enforcement look several times slower than "
-                "plain prompting when the calls that never waited took the same time in both "
-                "arms. Later runs record the waiting separately.",
+            *([] if timed else [
+                "Latency is not reported for this run: it folded the harness's own rate-limit "
+                "waiting into each call's time, so the figures measured the queue rather than "
+                "the model. Later runs record the waiting separately.",
                 "",
             ]),
-            "",
         ]
         if model["excluded"]:
             reasons = ", ".join(f"{count} x {reason}" for reason, count in sorted(model["excluded"].items()))
@@ -481,6 +486,16 @@ def _markdown(payload: dict[str, Any]) -> str:
                 "",
             ]
         out += [_verdict(model), ""]
+
+    if unpaired:
+        out += ["## Attempted, no result", ""]
+        for key, model in unpaired.items():
+            reasons = ", ".join(
+                f"{count} x {reason}" for reason, count in sorted(model["excluded"].items())
+            ) or "no call completed"
+            out.append(f"- `{key}`: no prompt got a real attempt in both arms ({reasons}), "
+                       "so it has nothing to compare.")
+        out.append("")
 
     out += [
         "## What this cannot tell you",

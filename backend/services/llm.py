@@ -60,7 +60,12 @@ _tally_lock = threading.Lock()
 # the model already took the whole timeout, so a retry would likely wait that
 # long again. Anything else moves straight on to the next candidate.
 _RETRYABLE_STATUS = {429, 500, 502, 503}
-_RETRYABLE_TEXT = ("RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL")
+# "Failed to validate JSON" is Groq's 400 when the model's own reply was not the
+# JSON it was asked for. Nothing was wrong with the request, and the next draw
+# usually parses, so it is retried like a transient fault rather than treated as
+# a bad request. Seen costing two films in an audience sweep.
+_RETRYABLE_TEXT = ("RESOURCE_EXHAUSTED", "UNAVAILABLE", "INTERNAL",
+                   "Failed to validate JSON", "json_validate_failed")
 _GONE_STATUS = {404}
 _GONE_TEXT = ("NOT_FOUND",)
 # A rate-limited reply can say how long to wait. Longer waits than this are

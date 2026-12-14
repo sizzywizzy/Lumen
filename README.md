@@ -14,7 +14,7 @@
   <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+" />
   <img src="https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
   <img src="https://img.shields.io/badge/React-18-087EA4?logo=react&logoColor=white" alt="React 18" />
-  <img src="https://img.shields.io/badge/Gemini-8E75B2?logo=googlegemini&logoColor=white" alt="Gemini" />
+  <img src="https://img.shields.io/badge/LLM-Groq%20%C2%B7%20Gemini%20%C2%B7%20Ollama-8E75B2" alt="LLM providers: Groq, Gemini, Ollama" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow" alt="MIT License" /></a>
 </p>
 
@@ -61,6 +61,19 @@ trade requests and answers in one shared message format.
 
 The budget sets the limits: one role may cost at most 10% of it, and 15% of
 it, spread over the shoot days, is the daily venue allowance.
+
+## Measured, not asserted
+
+Three of Lumen's claims can be checked against something outside it, so each
+has an evaluation with a baseline, and each report keeps its own caveats.
+
+| Question | Result | Report |
+|---|---|---|
+| Does enforcing a JSON schema help? | Replies in the wrong shape fell from **25.9% to 0%** over 255 prompts captured from real runs, same model both ways | [structured output](backend/eval/structured/REPORT.md) |
+| Does the actor search find the right actor? | **No, not as shipped.** Recall@10 is 19% against 35% for plain TF-IDF over 52 briefs and 1,159 actors; a drop-in model closes the gap to 33% | [actor search](backend/eval/casting/REPORT.md) |
+| Does the 200-viewer panel beat one prompt? | **Not answered yet.** Scored against real audience ratings for 31 films released after the model's training cutoff; the sweep is part-way through a free-tier quota, and the report withholds its headline until it is done | [audience simulator](backend/eval/REPORT.md) |
+
+How each one is designed is under [Checking the claims](#checking-the-claims).
 
 ## Screenshots
 
@@ -375,8 +388,8 @@ skills/            SKILL.md procedures the AI advisors follow
 
 ## Checking the claims
 
-Two of the claims above are measurable, so they are measured rather than
-asserted, and both write a report that keeps its own caveats:
+Three of the claims above are measurable, so they are measured rather than
+asserted, and each writes a report that keeps its own caveats:
 
 - [**Does the audience simulator work?**](backend/eval/README.md) 200 synthetic
   viewers predicting a Tomatometer is a claim about the real world. This scores

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-19T14:54:13Z",
+  "generated_at": "2026-12-14T21:27:20Z",
   "snapshot": {
     "fetched_at": "2026-09-19T14:39:10Z",
     "query": {
@@ -19,24 +19,84 @@
     "ground_truth": "TMDb vote_average x 10 (public audience rating, 0-100)"
   },
   "films_in_snapshot": 31,
-  "films_graded": 0,
+  "films_graded": 2,
   "films_attempted": {
     "lumen": 31,
     "single_call": 31
   },
-  "live_share": 0.0,
+  "live_share": 0.065,
   "withheld": true,
   "models_used": {
-    "lumen": [],
-    "single_call": []
+    "lumen": [
+      "openai/gpt-oss-20b"
+    ],
+    "single_call": [
+      "openai/gpt-oss-20b"
+    ]
   },
   "dropped_for_leakage": [],
   "failure_reasons": {
-    "fell back to offline sample output": 31,
-    "ClientError: 429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'message': 'You exceeded your current quota, please check y": 31
+    "fell back to offline sample output": 26,
+    "batch 3: no model answered: _AttemptFailed: HTTP 400: {\"error\":{\"message\":\"Failed to validate JSON. Please adjust your p": 2,
+    "batch 3: reply left out ['COH_12', 'COH_13', 'COH_14']; it answered for ['COH_10', 'COH_11']; batch 4: reply left out ['": 1
   },
-  "constant_baseline_value": 0.0,
-  "results": {},
-  "contrasts": {},
+  "constant_baseline_value": 73.4,
+  "results": {
+    "lumen": {
+      "n": 2,
+      "mae": 14.05,
+      "rmse": 14.57,
+      "bias": -14.05,
+      "spearman": 1.0,
+      "spearman_p": 1.0,
+      "pearson": 1.0,
+      "predicted_mean": 59.35,
+      "predicted_spread": 2.75,
+      "actual_mean": 73.4,
+      "actual_spread": 6.6
+    },
+    "single_call": {
+      "n": 2,
+      "mae": 6.6,
+      "rmse": 6.75,
+      "bias": -1.4,
+      "spearman": 0.0,
+      "spearman_p": 1.0,
+      "pearson": 0.0,
+      "predicted_mean": 72.0,
+      "predicted_spread": 0.0,
+      "actual_mean": 73.4,
+      "actual_spread": 6.6
+    },
+    "constant": {
+      "n": 2,
+      "mae": 6.6,
+      "rmse": 6.6,
+      "bias": 0.0,
+      "spearman": 0.0,
+      "spearman_p": 1.0,
+      "pearson": 0.0,
+      "predicted_mean": 73.4,
+      "predicted_spread": 0.0,
+      "actual_mean": 73.4,
+      "actual_spread": 6.6
+    }
+  },
+  "contrasts": {
+    "lumen_vs_single_call": {
+      "mae_gap": 7.45,
+      "ci95_low": 5.0,
+      "ci95_high": 9.9,
+      "p_not_better": 1.0,
+      "verdict": "higher error than the baseline"
+    },
+    "lumen_vs_constant": {
+      "mae_gap": 7.45,
+      "ci95_low": 3.6,
+      "ci95_high": 11.3,
+      "p_not_better": 1.0,
+      "verdict": "higher error than the baseline"
+    }
+  },
   "tomatometer_ordering": null
 }
