@@ -282,6 +282,29 @@ def test_an_exhausted_provider_hands_the_call_to_the_next_one(monkeypatch):
     assert trace["provider"] == "groq" and trace["fell_back"] is True and llm.is_live(trace)
 
 
+def test_a_reply_the_provider_could_not_validate_is_asked_for_again(monkeypatch):
+    """Groq answers 400 when the model's reply was not valid JSON. The request
+    was fine, so the same model is tried again instead of the call falling back."""
+    _providers(monkeypatch, "groq")
+    monkeypatch.setattr(config, "GROQ_API_KEY", "b")
+    monkeypatch.setattr(config, "GROQ_FLASH_MODEL", "gq")
+    monkeypatch.setattr(llm.time, "sleep", lambda _s: None)
+    tried = []
+
+    def post(url, payload, headers):
+        tried.append(payload["model"])
+        if len(tried) == 1:
+            raise llm._AttemptFailed(
+                'HTTP 400: {"error":{"message":"Failed to validate JSON. Please adjust your '
+                'prompt.","code":"json_validate_failed"}}', status=400)
+        return {"choices": [{"message": {"content": '{"ok": true}'}}]}
+
+    monkeypatch.setattr(llm, "_post_json", post)
+    data, trace = llm.generate_json_traced("hi", mock={"ok": False})
+    assert data == {"ok": True}
+    assert tried == ["gq", "gq"] and llm.is_live(trace)
+
+
 def test_every_provider_failing_falls_back_to_sample_output(monkeypatch):
     """A run must finish. The trace carries the reason and the last error so the
     report can say what went wrong instead of quietly grading the fallbacks."""

@@ -137,14 +137,20 @@ def lumen(
     # failed or skipped it. All of them degraded means the simulation carries no
     # model signal at all, and run.py drops the film rather than grading it.
     degraded = sum(1 for v in verdicts.values() if v.get("_degraded"))
+    fully_live = live == len(trace) and bool(trace) and not degraded
+    # What went wrong, in the calls' own words. A film that is not counted has
+    # to say why, or the next run repeats the failure without learning from it.
+    problems = [p for t in trace for p in (t.get("problems") or [])]
+    problems += [str(t["error"]) for t in trace if t.get("error")]
     return {
         **_scores(responses),
-        "live": live == len(trace) and bool(trace) and not degraded,
+        "live": fully_live,
+        **({"error": "; ".join(dict.fromkeys(problems))[:400]} if problems and not fully_live else {}),
         "stages": len(trace),
         "live_stages": live,
         # Real calls, not stages: the cohort stage is one trace entry covering
         # several batched calls.
-        "llm_calls": sum(int(t.get("batches") or 1) for t in trace),
+        "llm_calls": sum(int(t.get("batches") or 1) + int(t.get("reasked_batches") or 0) for t in trace),
         # Which model actually answered. The client falls back down a chain
         # when one is rate-limited, so without this a report could average a
         # film scored by one model with a film scored by another and call the

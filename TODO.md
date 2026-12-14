@@ -1,89 +1,89 @@
 # TODO
 
-What is still open. Last checked against the working tree on 20 September
-2026, when all 346 backend tests and all 50 frontend tests passed offline and
-the frontend built cleanly.
+What is still open. Last checked against the working tree on 15 December
+2026, when all 404 backend tests and all 76 frontend tests passed offline.
 
 Everything left needs an account, a key or a deploy — nothing in the code is
 waiting on a decision.
 
 ## Needs your accounts
 
-- [ ] **A model provider with quota left.** Three were tried on 20 September 2026
-  and each said something different:
+- [ ] **Finish the audience evaluation on Groq.** The single-prompt
+  baseline has scored all 31 films live. The panel has scored 2 of 31, on
+  15 December 2026, before the day's token budget ran out; `REPORT.md` says so
+  and withholds its headline until 90% of films are live.
 
-  - **Cerebras** answers `402 payment_required` with `param: quota` — the free
-    allowance on this account is spent and it wants a card. Out, under the
-    free-plans-only rule.
-  - **Groq** works. `openai/gpt-oss-20b` and `openai/gpt-oss-120b` are what this
-    account has; `llama-3.3-70b-versatile` is not available. The free tier allows
-    8,000 tokens a minute, which a 510-call sweep takes about two hours to spend,
-    so `eval.structured.run` waits out a 429 rather than recording it.
-  - **Gemini** is still the ~20-requests-a-day tier that started all of this.
+  The run is `python -m eval.run predict --predictor lumen --provider groq`,
+  then `report`. It resumes: films already scored live are skipped. Groq's free
+  tier allows 8,000 tokens a minute and 200,000 a day, and the panel needs five
+  or six calls a film, so a full sweep may take more than one day's budget.
+  `predict` stops by itself when the day is spent.
 
-  Two bugs came out of trying them, both fixed: urllib's default agent is
-  refused by Cloudflare with `403 error code: 1010`, and Groq rejects
-  `json_object` unless the word "json" appears in the messages — which would
-  have made *every* Lumen agent call fail on Groq, not just the evaluation.
+  The leakage check is already done against the same model
+  (`groq:openai/gpt-oss-20b`, 31 films, none recalled). It only needs
+  re-running if the model changes.
 
-- [ ] **A free Cerebras key, which unblocks two things at once.** Agents now run
-  on whichever provider is configured — Cerebras, Groq, Gemini or a local Ollama,
-  in the order `LUMEN_LLM_PROVIDERS` gives (`backend/services/llm.py`). Nothing
-  else is needed in the code.
-
-  Gemini's roughly 20 requests per model per day is what stopped both the live
-  recapture below and the audience evaluation in `backend/eval`, which still
-  reports 0 of 31 films graded. Cerebras's free tier is wide enough for a full
-  31-film sweep in one sitting. Set `CEREBRAS_API_KEY` and both become possible.
-
-  One thing to do first: `python -m eval.run leakage` has to be re-run after
-  switching. It asks the model which films it already knows, and a different
-  model has a different training cutoff, so the answer does not carry over.
-
-- [ ] **Decide what to do about the actor search.** The evaluation is finished
-  and run (`backend/eval/casting`, 52 briefs, 1,159 actors): the shipped
-  embedding model scores recall@10 of 19% against 35% for a dependency-free
-  TF-IDF ranking, and the interval on that gap does not cross zero.
+- [ ] **Ship the better embedding model.** The evaluation is finished and run
+  (`backend/eval/casting`, 52 briefs, 1,159 actors): the shipped embedding
+  model scores recall@10 of 19% against 35% for a dependency-free TF-IDF
+  ranking, and the interval on that gap does not cross zero.
   `bge-small-en-v1.5` closes almost all of it (33%) and is a 384-dimension
   drop-in, so the change is `EMBEDDING_MODEL` plus a re-run of
   `scripts/generate_actor_embeddings.py` — no migration.
 
-  Not done here because it needs a database to re-embed against, and this one is
-  paused. `match_actors` now refuses a model mismatch rather than returning
-  nonsense, so the swap is safe whenever the database is back.
-
-- [ ] **Run the structured-output experiment.** The harness is finished and
-  tested (`backend/eval/structured`), and its 255-prompt set is captured and
-  committed — collecting prompts needs no key, so that part is done. The sweep
-  itself is 510 calls, which is about a month of Gemini's free tier: it was
-  attempted on 19 September 2026 and every call came back 429.
-
-  To finish: `python -m eval.structured.run run --provider cerebras`, then
-  `report`. One finding is already in hand and documented — Gemini's
-  `response_schema` refuses the `additionalProperties` that OpenAI-style strict
-  mode requires, so schemas are translated per provider.
+  Not done because it needs a database to re-embed against, and the Supabase
+  project is paused. Resume it from the Supabase dashboard first.
+  `match_actors` refuses a model mismatch rather than returning nonsense, so
+  the swap is safe whenever the database is back.
 
 - [ ] **Recapture with a live model.** The README screenshots and
   `assets/screenshots/pipeline.gif` still come from the offline demo, so the
   cast, scenes and reviews in them are Lumen's sample film.
 
-  Attempted on 19 September 2026 and stopped by Gemini's daily quota, not by
-  anything in the code — which is what the provider chain above is for. A capture run seeded a production from an original screenplay through
-  the real API against a local store, and Phases I and II answered live
-  (9 and 5 model calls). The free tier then hit its ceiling of 20 requests per
-  model per day, so Phase III's scene breakdown and part of Phase V fell back
-  to sample output. Publishing that would put the sample film's scenes beside
-  a real cast, which is worse than the current images, so nothing was
-  replaced.
+  Attempted on 19 September 2026 and stopped by Gemini's daily quota. Groq
+  has the room now: seed a production from an original screenplay, run it,
+  confirm every entry in `model_use` reports `live`, then capture the six
+  stills in headless Chrome at 1440x900. The GIF needs a terminal recorder
+  (asciinema with agg, or vhs); none is installed. A short screen recording of
+  the web app would also help, because the hosted API takes about a minute to
+  wake.
 
-  To finish: wait for the daily quota to reset, re-run Phase III and Phase V
-  on the seeded production (`POST /api/production/run/<id>` and
-  `POST /api/launch/run/<id>`, about eight calls between them), confirm every
-  entry in `model_use` reports `live`, then capture the six stills in headless
-  Chrome at 1440x900. The GIF needs a terminal recorder (asciinema with agg,
-  or vhs); none is installed.
+- [ ] **A second model for the structured-output result.** It ran on
+  `groq:openai/gpt-oss-20b`: replies in the wrong shape fell from 25.9% to 0%
+  over 255 prompts. One model is one data point. The Gemini arm never got a
+  paired prompt (rate limited), and latency was not recorded cleanly in that
+  run. To add a model: `python -m eval.structured.run run --provider groq
+  --model openai/gpt-oss-120b`, then `report`. It is 510 calls, so it cannot
+  share a day's Groq budget with the audience sweep.
+
+### Providers, as of September 2026
+
+- **Groq** works, and is what both evaluations run on. `openai/gpt-oss-20b`
+  and `openai/gpt-oss-120b` are what this account has.
+- **Gemini** is on the roughly 20-requests-a-day tier, enough for a demo run
+  and not for a sweep.
+- **Cerebras** answers `402 payment_required`: the free allowance on this
+  account is spent and it wants a card, so it is out under the
+  free-plans-only rule. The code still supports it for anyone with quota.
 
 ## Done
+
+December 2026:
+
+- A live reply that skips cohorts is asked for them once more. Found by the
+  audience evaluation: the model answered a batch of five cohorts with one
+  verdict, and the other four took sample output without saying so. The
+  re-ask happens once (`elicit_cohorts` in
+  `backend/domains/launch/agents/audience_sim.py`), and the stage's trace
+  now records why any cohort ended up on sample output.
+- An evaluation row that is not counted says why, and `predict` tries a
+  rate-limited call five times instead of twice (`--attempts`).
+- Groq's "Failed to validate JSON" reply is retried instead of falling back,
+  and `report` no longer crashes on the leakage file's `audited_by` header.
+- The structured-output report gives a model with no paired prompts one line
+  instead of a table of dashes.
+- Frontend tests for signing in, creating a production and the shared
+  status, money and date helpers.
 
 The September 2026 audit is cleared. Since the last entry:
 

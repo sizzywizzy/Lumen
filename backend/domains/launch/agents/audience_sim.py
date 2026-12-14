@@ -149,9 +149,15 @@ def elicit_cohorts(
 
     verdicts: dict[str, dict] = {}
     answered: list[dict] = []  # one batch's trace per batch, in order; {} if it raised
-    for batch, result in zip(batches, results):
+    # Why any cohort ended up on its offline verdict. Without this a degraded
+    # stage says only that something went wrong, and a spent quota, a refused
+    # request and a reply that skipped a cohort all need different fixes.
+    problems: list[str] = []
+    skipped: list[dict] = []  # cohorts a live reply left out
+    for number, (batch, result) in enumerate(zip(batches, results), 1):
         if isinstance(result, Exception):
             trace.append({"stage": stage, "live": False, "source": "error", "error": str(result)[:200]})
+            problems.append(f"batch {number}: {type(result).__name__}: {result}"[:200])
             # a failed batch still needs verdicts, or those personas vanish
             for c in batch:
                 verdicts[c["cohort_id"]] = {**offline(c), "_degraded": True}
@@ -159,11 +165,43 @@ def elicit_cohorts(
             continue
         payload, meta = result
         answered.append(meta)
+        if not llm.is_live(meta) and config.has_llm():
+            problems.append(
+                f"batch {number}: no model answered: "
+                f"{meta.get('error') or meta.get('reason') or 'unknown'}"[:200])
         rows = payload.get("cohorts") if isinstance(payload, dict) else None
         by_id = {c.get("cohort_id"): c for c in (rows if isinstance(rows, list) else []) if isinstance(c, dict)}
+        missing = [c["cohort_id"] for c in batch if c["cohort_id"] not in by_id]
+        if missing and llm.is_live(meta):
+            problems.append(
+                f"batch {number}: reply left out {missing}; it answered for "
+                f"{sorted(str(key) for key in by_id)}"[:200])
+            skipped += [c for c in batch if c["cohort_id"] in missing]
         for c in batch:
             found = by_id.get(c["cohort_id"])
             verdicts[c["cohort_id"]] = clean(found, c) if found else {**offline(c), "_degraded": True}
+
+    # A model that did answer sometimes answers for one cohort of the five and
+    # stops. Those cohorts are asked for once more, on their own: the reply was
+    # live, so the model is there to ask, and leaving them on sample output
+    # would mix the mock's opinion into a panel that reports itself as screened.
+    # Once, not until it works — like every other loop here, it has a cap.
+    reasked = [skipped[i:i + COHORTS_PER_CALL] for i in range(0, len(skipped), COHORTS_PER_CALL)]
+    if reasked:
+        for batch, result in zip(reasked, llm.map_concurrent(reasked, run_batch)):
+            if isinstance(result, Exception) or not llm.is_live(result[1]):
+                continue
+            payload = result[0]
+            rows = payload.get("cohorts") if isinstance(payload, dict) else None
+            by_id = {c.get("cohort_id"): c for c in (rows if isinstance(rows, list) else []) if isinstance(c, dict)}
+            for c in batch:
+                if c["cohort_id"] in by_id:
+                    verdicts[c["cohort_id"]] = clean(by_id[c["cohort_id"]], c)
+        still = [c["cohort_id"] for c in skipped if verdicts[c["cohort_id"]].get("_degraded")]
+        problems.append(
+            f"asked again for {len(skipped)} skipped cohort(s): "
+            + (f"{still} still on sample output" if still else "all answered")
+        )
 
     live = sum(1 for meta in answered if llm.is_live(meta))
     all_live = bool(batches) and live == len(batches)
@@ -178,6 +216,8 @@ def elicit_cohorts(
         "source": providers[0] if all_live and len(providers) == 1 else ("mixed" if live else llm.MOCK),
         "live_batches": live,
         "model": next((meta.get("model") for meta in answered if meta), None),
+        **({"reasked_batches": len(reasked)} if reasked else {}),
+        **({"problems": problems[:8]} if problems else {}),
     })
     return verdicts, live, len(batches)
 
