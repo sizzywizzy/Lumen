@@ -83,9 +83,11 @@ TRUSTED_PROXY_HOPS = max(0, int(os.environ.get("LUMEN_TRUSTED_PROXY_HOPS") or 0)
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 TMDB_API_KEY = os.environ.get("TMDB_API_KEY", "")
 TMDB_LANGUAGE = os.environ.get("TMDB_LANGUAGE", "en-US")
-EMBEDDING_MODEL = os.environ.get(
-    "EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2"
-)
+# bge-small-en-v1.5 rather than all-MiniLM-L6-v2: on backend/eval/casting it finds
+# the right actor in the top ten for 33% of briefs against MiniLM's 19%. Both are
+# 384 wide, so the schema is the same; vectors written by one are not comparable
+# with the other, and match_actors refuses to search a mix.
+EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")
 EMBEDDING_DIMENSIONS = int(os.environ.get("EMBEDDING_DIMENSIONS", "384"))
 
 # ------------------------------------------------------------ model access --

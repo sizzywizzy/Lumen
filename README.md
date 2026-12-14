@@ -70,7 +70,7 @@ has an evaluation with a baseline, and each report keeps its own caveats.
 | Question | Result | Report |
 |---|---|---|
 | Does enforcing a JSON schema help? | Replies in the wrong shape fell from **25.9% to 0%** over 255 prompts captured from real runs, same model both ways | [structured output](backend/eval/structured/REPORT.md) |
-| Does the actor search find the right actor? | **No, not as shipped.** Recall@10 is 19% against 35% for plain TF-IDF over 52 briefs and 1,159 actors; a drop-in model closes the gap to 33% | [actor search](backend/eval/casting/REPORT.md) |
+| Does the actor search find the right actor? | **Not with the first model.** Recall@10 was 19% against 35% for plain TF-IDF over 52 briefs and 1,159 actors, so the default was changed to one that scores **33%** | [actor search](backend/eval/casting/REPORT.md) |
 | Does the 200-viewer panel beat one prompt? | **Not answered yet.** Scored against real audience ratings for 31 films released after the model's training cutoff; the sweep is part-way through a free-tier quota, and the report withholds its headline until it is done | [audience simulator](backend/eval/REPORT.md) |
 
 How each one is designed is under [Checking the claims](#checking-the-claims).

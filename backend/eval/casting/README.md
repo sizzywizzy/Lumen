@@ -71,10 +71,10 @@ that would have changed the conclusion.
 
 | index | recall@5 | recall@10 | MRR | never found |
 |---|---:|---:|---:|---:|
-| `semantic` — `all-MiniLM-L6-v2`, what ships | 17% | 19% | 0.082 | 27 |
+| `semantic` — `all-MiniLM-L6-v2`, what shipped when this was run | 17% | 19% | 0.082 | 27 |
 | `semantic_roles_first` — the same, reordered | 17% | 17% | 0.106 | 28 |
 | `lexical` — TF-IDF | **33%** | **35%** | **0.205** | 21 |
-| `semantic` — `bge-small-en-v1.5` | 27% | 33% | 0.170 | **19** |
+| `semantic` — `bge-small-en-v1.5`, the default since | 27% | 33% | 0.170 | **19** |
 | `chance` | 0% | 0% | 0.000 | 52 |
 
 **The shipped model loses to counting words.** 19% against 35% at ten, with the
@@ -97,10 +97,15 @@ against long documents, which is exactly this task and exactly what MiniLM is
 not. It is also 384-dimensional, so it is a drop-in: `EMBEDDING_MODEL` and a
 re-run of `scripts/generate_actor_embeddings.py`, with no schema migration.
 
-What that adds up to, for whoever picks this up: the approach is sound, the model
-is the wrong one, and the honest position today is that a dependency-free TF-IDF
-ranking would serve users at least as well as what ships. A hybrid of the two is
-the obvious next thing to try and is **not** tested here.
+What that added up to: the approach was sound and the model was the wrong one.
+`EMBEDDING_MODEL` now defaults to `bge-small-en-v1.5` on the strength of this
+table. The honest position after the change is that the search is level with a
+dependency-free TF-IDF ranking, not ahead of it — the interval on that two-point
+gap crosses zero. A hybrid of the two is the obvious next thing to try and is
+**not** tested here.
+
+The `semantic` row in `REPORT.md` is the old default: the report was generated
+before the change and is kept as the measurement that prompted it.
 
 One change came out of this directly, in the product rather than the evaluation:
 `match_actors` now refuses to search when `actor_embeddings.model_name` disagrees
